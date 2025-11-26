@@ -1,0 +1,172 @@
+.login-prompt {
+    padding: 1.5rem;
+    max-width: 500px;
+    margin: 2rem auto;
+    background: #f8f9fa;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.prompt-container {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.2rem;
+}
+
+.prompt-icon {
+    width: 28px;
+    height: 28px;
+    color: #dc3545;
+    flex-shrink: 0;
+    margin-top: 4px;
+}
+
+.auth-alert {
+    max-width: min(90%, 600px);
+    margin: 1rem auto;
+    padding: 1.5rem;
+    background: #fff3f3;
+    border: 1px solid #ffd6d6;
+    border-radius: 8px;
+}
+
+.auth-prompt {
+    padding: 1.5rem;
+    max-width: 500px;
+    margin: 2rem auto;
+    background: #fff5f5;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px rgba(198, 40, 40, 0.1);
+    border: 1px solid #ffd6d6;
+}
+
+.prompt-content h3 {
+    margin: 0 0 8px 0;
+    color: #c4183c;
+    font-size: 1.25rem;
+}
+
+.action-button {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 20px;
+    background: #dc3545;
+    color: white !important;
+    text-decoration: none;
+    border-radius: 6px;
+    transition: all 0.2s;
+    gap: 8px;
+}
+
+.action-button:hover {
+    background: #bb2d3b;
+    transform: translateY(-1px);
+}
+
+.prompt-content p {
+    margin: 0 0 16px 0;
+    color: #8b4444;
+    line-height: 1.5;
+}
+
+.login-button {
+    display: inline-block;
+    padding: 8px 20px;
+    background: #4a90e2;
+    color: white !important;
+    text-decoration: none;
+    border-radius: 6px;
+    transition: background 0.2s;
+}
+
+.login-button:hover {
+    background: #357abd;
+}
+
+.auth-container {
+    max-width: 400px;
+    margin: 2rem auto;
+    padding: 2rem;
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 1rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+}
+
+.form-title {
+    color: #2c3e50;
+    font-weight: 600;
+    margin-bottom: 2rem;
+    text-align: center;
+}
+
+.form-floating label {
+    color: #7f8c8d;
+}
+
+.login-btn {
+    padding: 0.75rem;
+    font-size: 1.1rem;
+    border-radius: 0.5rem;
+    transition: all 0.3s ease;
+}
+
+.login-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(0, 123, 255, 0.3);
+}
+
+.user-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-radius: 0.5rem;
+}
+
+.user-greeting {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.avatar {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e9ecef;
+    border-radius: 50%;
+    font-size: 1.5rem;
+    color: #6c757d;
+}
+
+.user-info {
+    line-height: 1.2;
+}
+
+.welcome-text {
+    font-size: 0.9rem;
+    color: #7f8c8d;
+}
+
+.username {
+    font-weight: 600;
+    color: #2c3e50;
+    font-size: 1.1rem;
+}
+
+.logout-btn:hover {
+    background: #dc3545;
+    color: white !important;
+}
+
+@media (prefers-color-scheme: dark) {
+    .auth-prompt {
+        background: #2b0f0f;
+        border-color: #5c1a1a;
+    }
+    .prompt-content h3 { color: #ff6b6b; }
+    .prompt-content p { color: #cc9d9d; }
+}

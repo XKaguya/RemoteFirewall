@@ -1,0 +1,242 @@
+﻿@page "/whitelist"
+@using System.Net
+@using Microsoft.Extensions.Primitives
+@using RemoteFirewall.Core.Auth
+@using RemoteFirewall.Core.Generic.Api
+@inject IJSRuntime JsRuntime
+@inject User User
+@rendermode InteractiveServer
+
+<PageTitle>Whitelist Management</PageTitle>
+
+@if (User.CurrentUser != null)
+{
+<div class="whitelist-container">
+    <div class="list-header">
+        <h2 class="title">Trusted Entries</h2>
+        <div class="input-wrapper">
+            <div class="input-group">
+                <input 
+                    @bind="_ipInput"
+                    class="form-input"
+                    placeholder="Add new IP or domain..."/>
+                <button 
+                    class="add-button"
+                    @onclick="AddIp">
+                    <span class="button-text">Add</span>
+                    <svg class="plus-icon" viewBox="0 0 24 24">
+                        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                    </svg>
+                </button>
+            </div>
+
+            <button class="auto-add-button" @onclick="AddMyIp">
+                <svg class="shield-icon" viewBox="0 0 24 24">
+                    <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/>
+                </svg>
+                <span>Add My Current IP</span>
+            </button>
+        </div>
+    </div>
+    
+    <div class="entries-container">
+        @if (_verified.Any())
+        {
+            @foreach (var entry in _verified)
+            {
+                <div class="entry-card">
+                    <div class="entry-info">
+                        <div class="domain-section">
+                            <span class="label">Domain:</span>
+                            <span class="domain-value">@entry.Domain</span>
+                        </div>
+                        <div class="ip-section">
+                            <span class="label">IP Addresses:</span>
+                            <div class="ip-list">
+                                @if (entry.IpAddress != null)
+                                {
+                                    @foreach (var ip in entry.IpAddress)
+                                    {
+                                        <span class="ip-badge">@ip.ToString()</span>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <button 
+                        class="delete-button"
+                        @onclick="@(() => RemoveEntry(entry))">
+                        <svg class="trash-icon" viewBox="0 0 24 24">
+                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                        </svg>
+                    </button>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="empty-state">
+                <p class="empty-text">No trusted entries found</p>
+            </div>
+        }
+    </div>
+</div>
+}
+else
+{
+    <div class="auth-prompt">
+        <div class="prompt-container">
+            <svg class="prompt-icon" viewBox="0 0 24 24">
+                <path fill="currentColor" d="M11 15h2v2h-2zm0-8h2v6h-2zm1-5C6.47 2 2 6.5 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m0 18a8 8 0 0 1-8-8 8 8 0 0 1 8-8 8 8 0 0 1 8 8 8 8 0 0 1-8 8"/>
+            </svg>
+            <div class="prompt-content error-style">
+                <h3>Access Denied</h3>
+                <p>You're trying to access an authenticated area</p>
+                <a href="/login"
+                   class="action-button"
+                   role="button"
+                   aria-label="Secure login portal access">
+                    Login Now
+                </a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string _ipInput = string.Empty;
+    private bool _isAddingIp = false;
+    private List<VerifiedIp> _verified = new();
+    
+    [Inject] 
+    private IHttpContextAccessor HttpContextAccessor { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        RefreshList();
+        base.OnInitialized();
+        
+        WhitelistProcessor.LoadVerifiedIpListFromXml("verifiedIp.xml");
+    }
+
+    private void RefreshList()
+    {
+        _verified = WhitelistProcessor.GetVerifiedIpList();
+        StateHasChanged();
+    }
+
+    private void AddIp()
+    {
+        try
+        {
+            if (IPAddress.TryParse(_ipInput, out var ipAddress))
+            {
+                WhitelistProcessor.AddIpIntoVerifiedList(ipAddress);
+            }
+            else
+            {
+                WhitelistProcessor.AddIpIntoVerifiedList(_ipInput);
+            }
+
+            _ipInput = string.Empty;
+            RefreshList();
+        }
+        catch (Exception e)
+        {
+            var options = new Dictionary<string, object>
+            {
+                { "icon", "error" },
+                { "title", "Invalid IP/Domain" },
+                { "text", "Invalid input." },
+                { "confirmButtonColor", "#3085d6" },
+                { "confirmButtonText", "Understood" },
+                { "showCancelButton", false },
+                { "allowOutsideClick", false }
+            };
+
+            JsRuntime.InvokeVoidAsync("Swal.fire", options);
+        }
+    }
+    
+    private async Task AddMyIp()
+    {
+        _isAddingIp = true;
+        try
+        {
+            var ipAddress = GetClientIpAddress();
+            
+            if (string.IsNullOrEmpty(ipAddress))
+            {
+                await ShowError("Cannot detect your IP address");
+                return;
+            }
+
+            if (WhitelistProcessor.IsIpInWhitelist(IPAddress.Parse(ipAddress)))
+            {
+                await ShowError("This IP is already whitelisted");
+                return;
+            }
+
+            WhitelistProcessor.AddIpIntoVerifiedList(IPAddress.Parse(ipAddress));
+            RefreshList();
+            
+            await JsRuntime.InvokeVoidAsync("Swal.fire", new {
+                icon = "success",
+                title = "Added Successfully",
+                text = $"Your IP {ipAddress} was added to whitelist",
+                timer = 2000
+            });
+        }
+        catch (Exception ex)
+        {
+            await ShowError($"Error adding IP: {ex.Message}");
+        }
+        finally
+        {
+            _isAddingIp = false;
+        }
+    }
+
+    private string? GetClientIpAddress()
+    {
+        try
+        {
+            var context = HttpContextAccessor.HttpContext;
+            if (context == null) return null;
+            
+            var forwardedHeader = context.Request.Headers["X-Forwarded-For"];
+            if (!StringValues.IsNullOrEmpty(forwardedHeader))
+            {
+                return forwardedHeader.FirstOrDefault()?.Split(',').FirstOrDefault()?.Trim();
+            }
+
+            return context.Connection.RemoteIpAddress?.ToString();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task ShowError(string message)
+    {
+        var options = new Dictionary<string, object>
+        {
+            { "icon", "error" },
+            { "title", "Operation failed" },
+            { "text", message },
+            { "confirmButtonColor", "#3085d6" },
+            { "confirmButtonText", "Understood" },
+            { "showCancelButton", false },
+            { "allowOutsideClick", false }
+        };
+
+        await JsRuntime.InvokeVoidAsync("Swal.fire", options);
+    }
+
+    private void RemoveEntry(VerifiedIp entry)
+    {
+        WhitelistProcessor.RemoveFromVerified(entry);
+        RefreshList();
+    }
+}

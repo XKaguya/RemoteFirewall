@@ -1,0 +1,45 @@
+﻿@using RemoteFirewall.Core.Auth
+@inherits LayoutComponentBase
+@inject Blazored.LocalStorage.ILocalStorageService Storage
+
+<head>
+    <title></title>
+    <link href="interceptor.css" rel="stylesheet"/>
+    <link href="login.css" rel="stylesheet"/>
+    <link href="whitelist.css" rel="stylesheet"/>
+    <link href="changepwd.css" rel="stylesheet"/>
+    <link href="sweetalert2.min.css" rel="stylesheet">
+    <script src="sweetalert2.js"></script>
+</head>
+
+<CascadingValue Name="User" Value="CurrentUser">
+    <div class="page">
+        <div class="sidebar">
+            <NavMenu/>
+        </div>
+
+        <main>
+            <article class="content px-4">
+                @Body
+            </article>
+        </main>
+    </div>
+</CascadingValue>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code
+{
+    [Parameter]
+    public CurrentUser? CurrentUser { get; set; }
+    
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        await CurrentUser.Load(Storage);
+    }
+}

@@ -1,0 +1,326 @@
+﻿@page "/interceptor-status"
+@using System.Net
+@using System.Xml.Serialization
+@using Microsoft.Extensions.Primitives
+@using RemoteFirewall.Core.Auth
+@using RemoteFirewall.Core.Generic.Api
+@using RemoteFirewall.Core.Generic.Variable
+@implements IDisposable
+@inject IJSRuntime JsRuntime
+@inject User User
+@rendermode InteractiveServer
+
+<PageTitle>Interceptor Status</PageTitle>
+
+@if (User.CurrentUser != null)
+{
+    <div class="interceptor-container">
+        <div class="header-section">
+            <h1><i class="fas fa-shield-alt me-2"></i>Interceptor Status</h1>
+            <div class="status-badge @(_status ? "status-active" : "status-inactive")">
+                @(_status ? "ACTIVE" : "INACTIVE")
+            </div>
+        </div>
+
+        <div class="stats-container">
+            <div class="stat-card">
+                <div class="stat-value">@_droppedPacketCount</div>
+                <div class="stat-label">Dropped Packets</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@(_droppedSrcIpAddr?.ToString() ?? "None")</div>
+                <div class="stat-label">Last Source IP</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">@(_droppedDstIpAddr?.ToString() ?? "None")</div>
+                <div class="stat-label">Last Destination IP</div>
+            </div>
+            <div class="stat-card full-width-card">
+                <div class="stat-value">@(_currentIpAddress?.ToString() ?? "ERROR")</div>
+                <div class="stat-label">Your IP Address</div>
+            </div>
+        </div>
+
+        <div class="control-section">
+            <button class="btn @(_status ? "btn-danger" : "btn-success")" @onclick="StartCaptureWrapper">
+                <i class="fas @(_status ? "fa-stop" : "fa-play") me-2"></i>
+                @(_status ? "Stop Interceptor" : "Start Interceptor")
+            </button>
+        </div>
+
+        <div class="port-management">
+            <h3><i class="fas fa-network-wired me-2"></i>Port Settings</h3>
+
+            <div class="port-input-group">
+                <div class="input-wrapper">
+                    <input type="text" class="form-control" @bind="_portInput" @bind:event="oninput"
+                           placeholder="Enter port number (1-65535)" />
+                    <span class="input-icon"><i class="fas fa-port"></i></span>
+                </div>
+                <div class="button-group">
+                    <button class="btn btn-primary" @onclick="AddPort" disabled="@(string.IsNullOrWhiteSpace(_portInput))">
+                        <i class="fas fa-plus me-2"></i>Add Port
+                    </button>
+                    <button class="btn btn-outline-danger" @onclick="ClearPorts" disabled="@(!GlobalStaticVariables.Ports.Any())">
+                        <i class="fas fa-trash-alt me-2"></i>Clear All
+                    </button>
+                </div>
+            </div>
+
+            <div class="port-list-container">
+                <div class="port-list-header">
+                    <h5><i class="fas fa-list-ul me-2"></i>Monitored Ports</h5>
+                    @if (GlobalStaticVariables.Ports.Any() && _selectedPorts.Any())
+                    {
+                        <button class="btn btn-sm btn-danger" @onclick="DeleteSelectedPorts">
+                            <i class="fas fa-trash-alt me-2"></i>Delete Selected (@_selectedPorts.Count)
+                        </button>
+                    }
+                </div>
+
+                @if (GlobalStaticVariables.Ports.Any())
+                {
+                    <ul class="port-list">
+                        @foreach (var port in GlobalStaticVariables.Ports)
+                        {
+                            <li class="port-item @(_selectedPorts.Contains(port) ? "selected" : "")">
+                                <div class="form-check">
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           id="port-@port"
+                                           @onchange="@((e) => TogglePortSelection(port, (bool)e.Value))"
+                                           checked="@_selectedPorts.Contains(port)" />
+                                </div>
+                                <label class="port-number" for="port-@port">@port</label>
+                                <button class="btn btn-sm btn-remove" @onclick="() => RemovePort(port)">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <p>No ports configured. Add ports to begin monitoring.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="auth-prompt">
+        <div class="prompt-container">
+            <svg class="prompt-icon" viewBox="0 0 24 24">
+                <path fill="currentColor" d="M11 15h2v2h-2zm0-8h2v6h-2zm1-5C6.47 2 2 6.5 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m0 18a8 8 0 0 1-8-8 8 8 0 0 1 8-8 8 8 0 0 1 8 8 8 8 0 0 1-8 8"/>
+            </svg>
+            <div class="prompt-content error-style">
+                <h3>Access Denied</h3>
+                <p>You're trying to access an authenticated area</p>
+                <a href="/login"
+                   class="action-button"
+                   role="button"
+                   aria-label="Secure login portal access">
+                    Login Now
+                </a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static bool _status = false;
+    private int _droppedPacketCount;
+    private IPAddress? _droppedSrcIpAddr;
+    private IPAddress? _droppedDstIpAddr;
+    private IPAddress? _currentIpAddress;
+    private bool _disposed;
+    private string _portInput = "";
+    private HashSet<int> _selectedPorts = new();
+    
+    [Inject] 
+    private IHttpContextAccessor HttpContextAccessor { get; set; } = null!;
+
+    protected override async void OnInitialized()
+    {
+        _droppedPacketCount = PacketProcessor.DroppedPacketCount;
+        PacketProcessor.OnDroppedPacketCountChanged += UpdateAsync;
+        _currentIpAddress = IPAddress.Parse(GetClientIpAddress());
+        await LoadPortsFromXml();
+    }
+
+    private async void TogglePortSelection(int port, bool isSelected)
+    {
+        if (isSelected)
+        {
+            _selectedPorts.Add(port);
+        }
+        else
+        {
+            _selectedPorts.Remove(port);
+        }
+        
+        await SavePortsToXml();
+        StateHasChanged();
+    }
+    
+    private async Task DeleteSelectedPorts()
+    {
+        foreach (var port in _selectedPorts.ToList())
+        {
+            GlobalStaticVariables.Ports.Remove(port);
+            await SavePortsToXml();
+        }
+        _selectedPorts.Clear();
+        StateHasChanged();
+    }
+    
+    private string? GetClientIpAddress()
+    {
+        try
+        {
+            var context = HttpContextAccessor.HttpContext;
+            if (context == null) return null;
+            
+            var forwardedHeader = context.Request.Headers["X-Forwarded-For"];
+            if (!StringValues.IsNullOrEmpty(forwardedHeader))
+            {
+                return forwardedHeader.FirstOrDefault()?.Split(',').FirstOrDefault()?.Trim();
+            }
+
+            return context.Connection.RemoteIpAddress?.ToString();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task UpdateAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        await InvokeAsync(() =>
+        {
+            _droppedPacketCount = PacketProcessor.DroppedPacketCount;
+            _droppedDstIpAddr = GlobalStaticVariables.RecentlyDroppedDstIpAddress;
+            _droppedSrcIpAddr = GlobalStaticVariables.RecentlyDroppedSrcIpAddress;
+            _status = GlobalStaticVariables.IsDefensing;
+            StateHasChanged();
+        });
+    }
+
+    private async Task StartCaptureWrapper()
+    {
+        if (GlobalStaticVariables.Ports.Any())
+        {
+            _status = !GlobalStaticVariables.IsDefensing;
+            await PacketProcessor.SwitchCapture();
+        }
+        else
+        {
+            var options = new Dictionary<string, object>
+            {
+                { "icon", "warning" },
+                { "title", "Configuration Required" },
+                { "text", "Please add at least one port to start the interceptor." },
+                { "confirmButtonColor", "#3085d6" },
+                { "confirmButtonText", "Understood" },
+                { "showCancelButton", false },
+                { "allowOutsideClick", false }
+            };
+
+            await JsRuntime.InvokeVoidAsync("Swal.fire", options);
+        }
+    }
+
+    private async Task AddPort()
+    {
+        if (int.TryParse(_portInput, out var port) && port > 0 && port <= 65535)
+        {
+            if (!GlobalStaticVariables.Ports.Contains(port))
+            {
+                GlobalStaticVariables.Ports.Add(port);
+                await SavePortsToXml();
+                _portInput = "";
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task RemovePort(int port)
+    {
+        if (GlobalStaticVariables.Ports.Remove(port))
+        {
+            await SavePortsToXml();
+            StateHasChanged();
+        }
+    }
+
+    private void ClearPorts()
+    {
+        GlobalStaticVariables.Ports.Clear();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        PacketProcessor.OnDroppedPacketCountChanged -= UpdateAsync;
+    }
+
+    private async Task LoadPortsFromXml()
+    {
+        try
+        {
+            if (File.Exists("ports.xml"))
+            {
+                var serializer = new XmlSerializer(typeof(List<int>));
+
+                using var reader = new StreamReader("ports.xml");
+                GlobalStaticVariables.Ports = (List<int>)serializer.Deserialize(reader);
+            }
+        }
+        catch (Exception ex)
+        {
+            await ShowError($"Error loading ports from XML: {ex.Message}");
+        }
+    }
+
+    private async Task SavePortsToXml()
+    {
+        try
+        {
+            var serializer = new XmlSerializer(typeof(List<int>));
+
+            await using var writer = new StreamWriter("ports.xml");
+            serializer.Serialize(writer, GlobalStaticVariables.Ports);
+        }
+        catch (Exception ex)
+        {
+            await ShowError($"Error saving ports to XML: {ex.Message}");
+        }
+    }
+    
+    private async Task ShowError(string message)
+    {
+        var options = new Dictionary<string, object>
+        {
+            { "icon", "error" },
+            { "title", "Operation failed" },
+            { "text", message },
+            { "confirmButtonColor", "#3085d6" },
+            { "confirmButtonText", "Understood" },
+            { "showCancelButton", false },
+            { "allowOutsideClick", false }
+        };
+
+        await JsRuntime.InvokeVoidAsync("Swal.fire", options);
+    }
+}

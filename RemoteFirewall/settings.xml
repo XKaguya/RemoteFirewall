@@ -1,0 +1,8 @@
+<Settings>
+  <!--Whether or not execute auto update.-->
+  <!-- Default value: true-->
+  <AutoUpdate>True</AutoUpdate>
+  <!--Set custom Web ui port.-->
+  <!-- Default value: 5000-->
+  <WebUiPort>5000</WebUiPort>
+</Settings>
